@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+.venv/
+venv/
+
+# Environment & Secrets
+.env
+*.pem
+*.key
+k8s/secret.yaml
+
+# Terraform
+terraform/**/.terraform/
+terraform/**/*.tfstate
+terraform/**/*.tfstate.*
+terraform/**/*.tfvars.local
+terraform/**/tfplan
+terraform/**/.terraform.lock.hcl
+
+# Logs
+health_log.txt*
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
