@@ -1,0 +1,71 @@
+// Grafana Alloy configuration: discover Docker containers, parse JSON logs, ship to Loki.
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+}
+
+discovery.relabel "docker_logs" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container_name"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "compose_service"
+  }
+}
+
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.relabel.docker_logs.output
+  forward_to       = [loki.process.parse_json.receiver]
+  relabel_rules    = discovery.relabel.docker_logs.rules
+  refresh_interval = "10s"
+}
+
+loki.process "parse_json" {
+  // Parse structured JSON logs emitted by the Flask app.
+  // Non-JSON container logs pass through untouched without dropping.
+  stage.json {
+    expressions = {
+      level       = "level",
+      service     = "service",
+      environment = "environment",
+      path        = "path",
+      method      = "method",
+      status      = "status",
+    }
+  }
+
+  // Only promote LOW-CARDINALITY fields to indexed stream labels.
+  stage.labels {
+    values = {
+      level       = "",
+      service     = "",
+      environment = "",
+    }
+  }
+
+  // Keep higher-cardinality request attributes (path, status, method) as structured metadata
+  // so they remain fast to filter in LogQL without causing Loki label explosion.
+  stage.structured_metadata {
+    values = {
+      path   = "",
+      method = "",
+      status = "",
+    }
+  }
+
+  forward_to = [loki.write.local_loki.receiver]
+}
+
+loki.write "local_loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
