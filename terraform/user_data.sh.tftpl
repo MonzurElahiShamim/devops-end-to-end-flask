@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Install Docker and jq on Amazon Linux 2023
+dnf update -y
+dnf install -y docker jq
+systemctl enable --now docker
+
+# Ensure SSM agent is running for keyless deployments
+systemctl enable --now amazon-ssm-agent
+
+# Pull and start the application container with CloudWatch Logs driver
+docker pull "${container_image}"
+
+docker run -d \
+  --name devops-task-app \
+  --restart unless-stopped \
+  --read-only \
+  --tmpfs /tmp:size=64M,noexec,nosuid \
+  --security-opt no-new-privileges:true \
+  --memory 256m \
+  --cpus 0.5 \
+  -p "${app_port}:8080" \
+  -e PORT=8080 \
+  -e LOG_LEVEL="${log_level}" \
+  -e ENVIRONMENT="${environment}" \
+  -e APP_VERSION="${app_version}" \
+  --log-driver awslogs \
+  --log-opt awslogs-region="${aws_region}" \
+  --log-opt awslogs-group="${cw_log_group}" \
+  --log-opt awslogs-stream="devops-task-app" \
+  "${container_image}"

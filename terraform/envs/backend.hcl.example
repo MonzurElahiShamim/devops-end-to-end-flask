@@ -1,0 +1,6 @@
+# Copy to envs/backend-staging.hcl or envs/backend-production.hcl and fill in your values
+bucket         = "your-unique-devops-task-tf-state"
+key            = "production/terraform.tfstate"
+region         = "us-east-1"
+dynamodb_table = "devops-task-tf-locks"
+encrypt        = true

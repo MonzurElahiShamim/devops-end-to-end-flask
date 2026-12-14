@@ -1,0 +1,9 @@
+environment        = "production"
+aws_region         = "us-east-1"
+instance_type      = "t3.micro"
+app_port           = 8080
+container_image    = "ghcr.io/OWNER/devops-assessment-task:1.0.0"
+app_version        = "1.0.0"
+log_level          = "INFO"
+log_retention_days = 30
+github_repo        = "OWNER/devops-assessment-task"
