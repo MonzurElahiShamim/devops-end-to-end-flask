@@ -1,0 +1,11 @@
+[Unit]
+Description=Run DevOps System Health Check
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/system_health.sh --cpu 80 --mem 85 --disk 80 --log-file /var/log/health_log.txt
+# Exit codes 0 (healthy), 1 (warning), 2 (critical) are expected diagnostic outputs
+SuccessExitStatus=0 1 2
+StandardOutput=journal
+StandardError=journal

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run DevOps System Health Check every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=system-health.service
+
+[Install]
+WantedBy=timers.target

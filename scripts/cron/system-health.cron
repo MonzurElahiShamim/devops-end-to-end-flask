@@ -1,0 +1,6 @@
+# Run system_health.sh every 5 minutes (alternative to systemd timer)
+# Install via: sudo cp scripts/cron/system-health.cron /etc/cron.d/system-health
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+*/5 * * * * root /usr/local/bin/system_health.sh --cpu 80 --mem 85 --disk 80 --log-file /var/log/health_log.txt >/dev/null 2>&1
