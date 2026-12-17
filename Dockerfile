@@ -24,7 +24,7 @@ LABEL org.opencontainers.image.title="devops-task-app" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.revision="${VCS_REF}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.source="https://github.com/OWNER/devops-assessment-task"
+      org.opencontainers.image.source="https://github.com/MonzurElahiShamim/devops-end-to-end-flask"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
