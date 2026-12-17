@@ -79,6 +79,9 @@ jobs:
     needs: [build-and-push]
     environment: production
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Validate deployment configuration
         run: |
           if [ -z "${{ secrets.AWS_ROLE_ARN }}" ] || [ -z "${{ vars.EC2_INSTANCE_ID }}" ]; then
@@ -103,92 +106,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          DEPLOY_SCRIPT=$(cat <<'EOF'
-          set -euo pipefail
-          CONTAINER_NAME="devops-task-app"
-          BACKUP_NAME="devops-task-app-previous"
-          NEW_IMAGE="__NEW_IMAGE__"
-          APP_VERSION="__APP_VERSION__"
-          AWS_REGION="__AWS_REGION__"
-          CW_LOG_GROUP="__CW_LOG_GROUP__"
-          APP_ENV="__APP_ENV__"
+          # Prepend deployment env vars to scripts/deploy_ec2.sh before sending via SSM
+          REMOTE_CMD=$(printf 'export NEW_IMAGE=%q APP_VERSION=%q AWS_REGION=%q CW_LOG_GROUP=%q APP_ENV=%q\n%s\n' \
+            "${NEW_IMAGE}" "${APP_VERSION}" "${AWS_REGION}" "${CW_LOG_GROUP}" "${APP_ENV}" \
+            "$(cat scripts/deploy_ec2.sh)")
 
-          echo "[deploy] Pulling new image: ${NEW_IMAGE}"
-          docker pull "${NEW_IMAGE}"
-
-          PREVIOUS_IMAGE=""
-          if docker inspect "${CONTAINER_NAME}" >/dev/null 2>&1; then
-            PREVIOUS_IMAGE=$(docker inspect --format='{{.Config.Image}}' "${CONTAINER_NAME}")
-            echo "[deploy] Current running image: ${PREVIOUS_IMAGE}"
-            docker rm -f "${BACKUP_NAME}" >/dev/null 2>&1 || true
-            docker stop "${CONTAINER_NAME}"
-            docker rename "${CONTAINER_NAME}" "${BACKUP_NAME}"
-          fi
-
-          echo "[deploy] Starting new container..."
-          docker run -d \
-            --name "${CONTAINER_NAME}" \
-            --restart unless-stopped \
-            --read-only \
-            --tmpfs /tmp:size=64M,noexec,nosuid \
-            --security-opt no-new-privileges:true \
-            --memory 256m \
-            --cpus 0.5 \
-            -p 8080:8080 \
-            -e PORT=8080 \
-            -e LOG_LEVEL=INFO \
-            -e ENVIRONMENT="${APP_ENV}" \
-            -e APP_VERSION="${APP_VERSION}" \
-            --log-driver awslogs \
-            --log-opt awslogs-region="${AWS_REGION}" \
-            --log-opt awslogs-group="${CW_LOG_GROUP}" \
-            --log-opt awslogs-stream="${CONTAINER_NAME}" \
-            "${NEW_IMAGE}"
-
-          echo "[deploy] Running smoke test against http://127.0.0.1:8080/health..."
-          HEALTHY=false
-          for i in $(seq 1 10); do
-            if curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1; then
-              HEALTHY=true
-              echo "[deploy] Smoke test passed on attempt ${i}"
-              break
-            fi
-            echo "[deploy] Attempt ${i}/10 failed, retrying in 2s..."
-            sleep 2
-          done
-
-          if [ "${HEALTHY}" = "true" ]; then
-            echo "[deploy] Deployment succeeded! Removing previous container backup."
-            docker rm -f "${BACKUP_NAME}" >/dev/null 2>&1 || true
-            curl -fsS http://127.0.0.1:8080/
-            exit 0
-          fi
-
-          echo "[rollback] Smoke test failed! Rolling back to previous version..."
-          docker logs "${CONTAINER_NAME}" || true
-          docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-
-          if docker inspect "${BACKUP_NAME}" >/dev/null 2>&1; then
-            docker rename "${BACKUP_NAME}" "${CONTAINER_NAME}"
-            docker start "${CONTAINER_NAME}"
-            sleep 3
-            if curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1; then
-              echo "[rollback] Successfully rolled back to ${PREVIOUS_IMAGE}"
-            else
-              echo "[rollback] WARNING: Rollback container failed health check!"
-            fi
-          fi
-          exit 1
-          EOF
-          )
-
-          DEPLOY_SCRIPT="${DEPLOY_SCRIPT//__NEW_IMAGE__/${NEW_IMAGE}}"
-          DEPLOY_SCRIPT="${DEPLOY_SCRIPT//__APP_VERSION__/${APP_VERSION}}"
-          DEPLOY_SCRIPT="${DEPLOY_SCRIPT//__AWS_REGION__/${AWS_REGION}}"
-          DEPLOY_SCRIPT="${DEPLOY_SCRIPT//__CW_LOG_GROUP__/${CW_LOG_GROUP}}"
-          DEPLOY_SCRIPT="${DEPLOY_SCRIPT//__APP_ENV__/${APP_ENV}}"
-
-          PARAMS_JSON=$(jq -n --arg cmd "${DEPLOY_SCRIPT}" '{commands: [$cmd]}')
+          PARAMS_JSON=$(jq -n --arg cmd "${REMOTE_CMD}" '{commands: [$cmd]}')
 
           COMMAND_ID=$(aws ssm send-command \
             --instance-ids "${INSTANCE_ID}" \

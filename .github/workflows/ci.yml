@@ -69,7 +69,7 @@ jobs:
       - name: Lint shell scripts with ShellCheck
         run: |
           shellcheck --version
-          shellcheck -x scripts/system_health.sh
+          shellcheck -x scripts/system_health.sh scripts/deploy_ec2.sh
 
   build-and-scan:
     name: Build Image & Trivy Vulnerability Scan
