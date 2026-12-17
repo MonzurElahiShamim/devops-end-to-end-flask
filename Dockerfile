@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- Stage 1: Builder ----
-FROM python:3.12.8-alpine3.21 AS builder
+FROM python:3.12.15-alpine3.23 AS builder
 
 WORKDIR /build
 
@@ -13,7 +13,7 @@ RUN pip install --no-cache-dir --upgrade pip==24.3.1 \
     && pip install --no-cache-dir -r requirements.txt
 
 # ---- Stage 2: Minimal Runtime ----
-FROM python:3.12.8-alpine3.21 AS runtime
+FROM python:3.12.15-alpine3.23 AS runtime
 
 ARG APP_VERSION="1.0.0"
 ARG VCS_REF="dev"

@@ -124,7 +124,7 @@ flowchart TB
      3. **Container Resource Metrics (cAdvisor)** (per-container CPU, memory working set, memory % of limit)
 
 6. **Final Docker Image Size**:
-   - Base: `python:3.12.8-alpine3.21` multi-stage build (virtual environment copied cleanly from builder stage).
+   - Base: `python:3.12.15-alpine3.23` multi-stage build (virtual environment copied cleanly from builder stage).
    - Measured final image size: **~68 MB** *(verify exact local size with `docker images devops-task-app` or from the CI job summary)*.
 
 ---
@@ -301,7 +301,7 @@ systemctl list-timers system-health.timer
 
 ## 5. Design Decisions & Trade-offs
 
-- **Alpine (`python:3.12.8-alpine3.21`) vs. Distroless:** Chose pinned Alpine with a multi-stage virtualenv build over Distroless because Python's `urllib.request`-based `HEALTHCHECK` and `exec gunicorn` startup with dynamic `${PORT}` work cleanly with minimal overhead (~68 MB) while keeping zero compilers or `pip` caches in the runtime stage. Distroless removes `/bin/sh` for an even smaller attack surface, which would be a great next step once static config or a Go binary is used.
+- **Alpine (`python:3.12.15-alpine3.23`) vs. Distroless:** Chose pinned Alpine with a multi-stage virtualenv build over Distroless because Python's `urllib.request`-based `HEALTHCHECK` and `exec gunicorn` startup with dynamic `${PORT}` work cleanly with minimal overhead (~68 MB) while keeping zero compilers or `pip` caches in the runtime stage. Distroless removes `/bin/sh` for an even smaller attack surface, which would be a great next step once static config or a Go binary is used.
 - **Gunicorn 1 Worker / 4 Threads for Prometheus Metrics:** Prometheus `prometheus_client` keeps counters/histograms in process memory. Running 1 worker with 4 threads (`--workers 1 --threads 4`) avoids split/inconsistent metrics across multiple Gunicorn worker processes without introducing `PROMETHEUS_MULTIPROC_DIR` shared-file complexity.
 - **EC2 vs. ECS vs. EKS:** Used EC2 for Step 3 as requested (Free Tier friendly, transparent Docker + CloudWatch Logs + SSM lifecycle). In real production, **ECS Fargate** (for simpler teams) or **EKS** (for multi-service Kubernetes orgs) eliminates host OS patching and manual container orchestration.
 - **GHCR + GitHub OIDC + SSM vs. Long-Lived Keys + SSH:** Pushing to GHCR uses ephemeral `GITHUB_TOKEN`, and deploying to EC2 uses GitHub OIDC (`sts:AssumeRoleWithWebIdentity`) + AWS SSM (`SendCommand`). Zero static AWS keys exist in GitHub Secrets and port 22 (SSH) is completely closed on the EC2 Security Group.
