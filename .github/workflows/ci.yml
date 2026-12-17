@@ -103,7 +103,7 @@ jobs:
           echo "### Container Image Size: \`${IMAGE_SIZE_MB} MB\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Trivy vulnerability scan (fail on CRITICAL)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: devops-task-app:pr-${{ github.sha }}
           format: table
