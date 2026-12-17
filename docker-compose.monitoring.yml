@@ -77,12 +77,15 @@ services:
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
     container_name: devops-cadvisor
-    # Required read-only mounts to inspect host cgroups and container resource usage
+    privileged: true
+    # Required read-only mounts and privileged access to inspect host cgroups and container limits
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
     devices:
       - /dev/kmsg:/dev/kmsg
     restart: unless-stopped

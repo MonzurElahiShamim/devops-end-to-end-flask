@@ -125,7 +125,7 @@ flowchart TB
 
 6. **Final Docker Image Size**:
    - Base: `python:3.12.15-alpine3.23` multi-stage build (virtual environment copied cleanly from builder stage).
-   - Measured final image size: **~68 MB** *(verify exact local size with `docker images devops-task-app` or from the CI job summary)*.
+   - Measured final image size: **102 MB** unpacked disk usage (**24.3 MB** compressed content size) via `docker images devops-task-app`.
 
 ---
 
@@ -211,20 +211,49 @@ Configure the following in **GitHub Repository → Settings → Secrets and vari
 
 5. **Zero-Downtime Rolling Update & Rollback Demonstration**:
    ```bash
-   # Build v1.1.0 and load into cluster
-   docker build --build-arg APP_VERSION=1.1.0 -t devops-task-app:1.1.0 .
-   kind load docker-image devops-task-app:1.1.0
-
-   # Trigger rolling update (maxUnavailable: 0, maxSurge: 1 guarantees zero downtime)
-   kubectl -n devops-task set image deployment/devops-task-app app=devops-task-app:1.1.0
+   # Trigger zero-downtime rolling update (maxUnavailable: 0, maxSurge: 1)
+   kubectl -n devops-task set image deployment/devops-task-app app=ghcr.io/monzurelahishamim/devops-end-to-end-flask:sha-<commit_sha>
    kubectl -n devops-task rollout status deployment/devops-task-app
 
-   # Inspect rollout history
+   # Inspect rollout history and roll back to previous revision
    kubectl -n devops-task rollout history deployment/devops-task-app
-
-   # Roll back to previous revision
    kubectl -n devops-task rollout undo deployment/devops-task-app
    kubectl -n devops-task rollout status deployment/devops-task-app
+   ```
+
+   **Verified Output (`kind` cluster):**
+   ```text
+   $ kubectl -n devops-task get pods,svc,ingress,hpa
+   NAME                                  READY   STATUS    RESTARTS   AGE
+   pod/devops-task-app-6595899f8-9ch9c   1/1     Running   0          36s
+   pod/devops-task-app-6595899f8-kfhxl   1/1     Running   0          36s
+
+   NAME                      TYPE        CLUSTER-IP    EXTERNAL-IP   PORT(S)   AGE
+   service/devops-task-app   ClusterIP   10.96.88.97   <none>        80/TCP    39s
+
+   NAME                                        CLASS   HOSTS               ADDRESS   PORTS   AGE
+   ingress.networking.k8s.io/devops-task-app   nginx   devops-task.local             80      39s
+
+   NAME                                                      REFERENCE                    TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+   horizontalpodautoscaler.autoscaling/devops-task-app-hpa   Deployment/devops-task-app   cpu: <unknown>/70%   2         6         2          39s
+
+   $ kubectl -n devops-task set image deployment/devops-task-app app=ghcr.io/monzurelahishamim/devops-end-to-end-flask:sha-<commit_sha>
+   deployment.apps/devops-task-app image updated
+   Waiting for deployment "devops-task-app" rollout to finish: 1 out of 2 new replicas have been updated...
+   Waiting for deployment "devops-task-app" rollout to finish: 1 old replicas are pending termination...
+   deployment "devops-task-app" successfully rolled out
+
+   $ kubectl -n devops-task rollout undo deployment/devops-task-app
+   deployment.apps/devops-task-app rolled back
+   Waiting for deployment "devops-task-app" rollout to finish: 1 out of 2 new replicas have been updated...
+   Waiting for deployment "devops-task-app" rollout to finish: 1 old replicas are pending termination...
+   deployment "devops-task-app" successfully rolled out
+
+   $ kubectl -n devops-task get pods
+   NAME                              READY   STATUS        RESTARTS   AGE
+   devops-task-app-6595899f8-q9zm8   1/1     Running       0          16s
+   devops-task-app-6595899f8-xmtq4   1/1     Running       0          10s
+   devops-task-app-6f46998b6-vvgbb   1/1     Terminating   0          37s
    ```
 
 6. **Adapting This Setup for Production on Amazon EKS**:
@@ -290,12 +319,40 @@ systemctl list-timers system-health.timer
 4. **Rule out Host Exhaustion:** Finally, check the **Host System Metrics (Node Exporter)** dashboard for host disk full (>80%), CPU steal/saturation, or network packet drops.
 
 ### Evidence & Screenshots
-> *Add screenshots after running locally / in AWS:*
-> - `docs/screenshots/grafana-application.png` — Application Overview + Loki logs panel
-> - `docs/screenshots/grafana-host.png` — Host System Metrics (Node Exporter)
-> - `docs/screenshots/grafana-containers.png` — Container Resource Metrics (cAdvisor)
-> - `docs/screenshots/ci-cd-pipeline.png` — GitHub Actions PR CI & main CD deploy run
-> - `docs/screenshots/terraform-apply.png` — Clean `terraform plan` / `apply` output
+
+#### Pull Request CI Checks (Ruff, Pytest + Coverage, Hadolint, ShellCheck, Trivy 0 CRITICAL CVEs)
+![PR CI Checks Passing](docs/screenshots/ci-pr-checks.jpg)
+
+#### CD Pipeline: Multi-Arch GHCR Push & Live AWS SSM EC2 Deploy (Keyless GitHub OIDC)
+![CD Pipeline Deployment Success](docs/screenshots/cd-deploy-success.jpg)
+
+#### Grafana — Application Overview & Correlated Loki Structured Logs
+![Grafana Application Dashboard](docs/screenshots/grafana-application.jpg)
+
+#### Grafana — Host System Metrics (Node Exporter)
+![Grafana Host Dashboard](docs/screenshots/grafana-host.jpg)
+
+#### Grafana — Container Resource Metrics (cAdvisor)
+*(Note: Dashboard was captured in GitHub Codespaces' nested Docker-in-Docker sandbox, which isolates individual container cgroup names from cAdvisor; on a standard Linux host/VM or Docker Desktop, per-container CPU, memory working set, and % of configured memory limit populate automatically from `container_memory_working_set_bytes{name!=""}`.)*
+![Grafana Containers Dashboard](docs/screenshots/grafana-containers.png)
+
+#### Live Verification Logs (`terraform apply` + EC2 + `system_health.sh`)
+```text
+# Live AWS EC2 provisioned via Terraform (resources destroyed after testing)
+$ curl -s $(terraform output -raw app_url)
+{"message":"Hello from DevOps Task!","status":"running","version":"1.0.0"}
+
+$ curl -s $(terraform output -raw health_url)
+{"environment":"production","status":"healthy","version":"1.0.0"}
+
+# Linux health automation script (human-readable + JSON)
+$ ./scripts/system_health.sh --cpu 80 --mem 85 --disk 80
+=== System Health Report [2026-12-17T17:42:56Z] (codespaces-2e79de) ===
+Status      : HEALTHY (exit=0)
+CPU Usage   : 35.1% (warn=80%, crit=95%)
+Memory Usage: 28.7% (warn=85%, crit=95%)
+Load Average: 0.91 1.18 1.45
+```
 
 ---
 
